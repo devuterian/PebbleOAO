@@ -275,6 +275,37 @@ PBL_TEST(alerts_preferences, dnd_auto_dismiss_keeps_explicit_off) {
   pbl_test_assert(!prv_dnd_auto_dismiss_stored(&stored));
 }
 
+PBL_TEST(alerts_preferences, full_file_preserves_legacy_schedule_until_retry) {
+  const DoNotDisturbSchedule schedule = {.from_hour = 22, .to_hour = 7};
+  const bool enabled = true;
+  struct pbl_settings_file file = {};
+  pbl_test_assert_eq(pbl_settings_open(&file, NOTIF_PREFS_FILE_NAME, NOTIF_PREFS_FILE_LEN), 0);
+  pbl_test_assert_eq(
+      pbl_settings_set(&file, "dndSchedule", sizeof("dndSchedule"), &schedule, sizeof(schedule)),
+      0);
+  pbl_test_assert_eq(
+      pbl_settings_set(&file, "dndEnabled", strlen("dndEnabled"), &enabled, sizeof(enabled)), 0);
+  // Leave less room than a schedule key needs, regardless of the record header size.
+  const uint8_t padding[NOTIF_PREFS_FILE_LEN] = {};
+  const int remaining = file.max_used_space - file.used_space;
+  pbl_test_assert_eq(pbl_settings_set(&file, "pad", 3, padding, remaining - 20), 0);
+  pbl_settings_close(&file);
+
+  alerts_preferences_init();
+  pbl_test_assert_eq(pbl_settings_open(&file, NOTIF_PREFS_FILE_NAME, NOTIF_PREFS_FILE_LEN), 0);
+  pbl_test_assert(!pbl_settings_exists(&file, "dndWeekdaySchedule", strlen("dndWeekdaySchedule")));
+  pbl_test_assert(pbl_settings_exists(&file, "dndSchedule", sizeof("dndSchedule")));
+  pbl_test_assert(pbl_settings_exists(&file, "dndEnabled", strlen("dndEnabled")));
+  pbl_test_assert_eq(pbl_settings_delete(&file, "pad", 3), 0);
+  pbl_settings_close(&file);
+
+  alerts_preferences_init();
+  pbl_test_assert_eq(pbl_settings_open(&file, NOTIF_PREFS_FILE_NAME, NOTIF_PREFS_FILE_LEN), 0);
+  pbl_test_assert(!pbl_settings_exists(&file, "dndSchedule", sizeof("dndSchedule")));
+  pbl_test_assert(!pbl_settings_exists(&file, "dndEnabled", strlen("dndEnabled")));
+  pbl_settings_close(&file);
+}
+
 PBL_TEST(alerts_preferences, boot_preserves_nul_terminated_schedule_and_text_keys) {
   const DoNotDisturbSchedule weekday = {.from_hour = 22, .to_hour = 7};
   const DoNotDisturbSchedule weekend = {.from_hour = 23, .to_hour = 9};

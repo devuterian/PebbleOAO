@@ -267,22 +267,29 @@ static void prv_migrate_dnd_auto_dismiss(struct pbl_settings_file *file) {
 }
 
 static void prv_migrate_legacy_dnd_schedule(struct pbl_settings_file *file) {
+  bool saved = true;
   for (int type = 0; type < NumDNDSchedules; ++type) {
     const DoNotDisturbScheduleConfigKeys *keys = &s_dnd_schedule_keys[type];
     DoNotDisturbScheduleConfig *config = &s_dnd_schedule[type];
     if (!prv_pref_exists(file, keys->schedule_pref_key)) {
       config->schedule = s_legacy_dnd_schedule;
-      pbl_settings_set(file, keys->schedule_pref_key, strlen(keys->schedule_pref_key),
-                       &config->schedule, sizeof(config->schedule));
+      if (pbl_settings_set(file, keys->schedule_pref_key, strlen(keys->schedule_pref_key),
+                           &config->schedule, sizeof(config->schedule)) != 0) {
+        saved = false;
+      }
     }
     if (!prv_pref_exists(file, keys->enabled_pref_key)) {
       config->enabled = s_legacy_dnd_schedule_enabled;
-      pbl_settings_set(file, keys->enabled_pref_key, strlen(keys->enabled_pref_key),
-                       &config->enabled, sizeof(config->enabled));
+      if (pbl_settings_set(file, keys->enabled_pref_key, strlen(keys->enabled_pref_key),
+                           &config->enabled, sizeof(config->enabled)) != 0) {
+        saved = false;
+      }
     }
   }
-  prv_delete_legacy_pref(file, PREF_KEY_LEGACY_DND_SCHEDULE);
-  prv_delete_legacy_pref(file, PREF_KEY_LEGACY_DND_SCHEDULE_ENABLED);
+  if (saved) {
+    prv_delete_legacy_pref(file, PREF_KEY_LEGACY_DND_SCHEDULE);
+    prv_delete_legacy_pref(file, PREF_KEY_LEGACY_DND_SCHEDULE_ENABLED);
+  }
 }
 
 static const uint8_t s_dnd_schedule_days[NumDNDSchedules] = {
