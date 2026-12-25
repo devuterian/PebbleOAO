@@ -3,13 +3,13 @@
 
 #include "pebble/services/battery/battery_charge_limit.h"
 
-#include <pebble/core/event_loop.h>
-#include <pebble/shell/prefs.h>
-
 #include <pbl/drivers/power/battery.h>
 #include <pbl/drivers/power/charger.h>
 #include <pbl/kernel/work.h>
 #include <pbl/logging/logging.h>
+
+#include <pebble/core/event_loop.h>
+#include <pebble/shell/prefs.h>
 
 #define CHARGE_RESUME_HYSTERESIS_PCT 3U
 #define PERIODIC_CHECK_INTERVAL_S    60U
@@ -22,6 +22,7 @@ typedef enum {
 } ChargeLimitState;
 
 static ChargeLimitState s_state = ChargeLimitState_Idle;
+static bool s_once_pending;
 static struct pbl_wallclock_work s_periodic_timer;
 static volatile uint32_t s_stop_mpct = 80000U;
 
@@ -34,11 +35,15 @@ static void prv_set_timer(bool run) {
   }
 }
 
-static void prv_release_hold(void) {
+static bool prv_release_hold(void) {
   if (s_state == ChargeLimitState_Holding) {
-    (void)pbl_charger_enable(CHARGER, true);
+    if (pbl_charger_enable(CHARGER, true) != 0) {
+      prv_set_timer(true);
+      return false;
+    }
     s_state = ChargeLimitState_Idle;
   }
+  return true;
 }
 
 static void prv_evaluate_current(void *unused) {
@@ -77,6 +82,18 @@ void battery_charge_limit_evaluate(PreciseBatteryChargeState state) {
     s_stop_mpct = limit * 1000U;
   }
 
+  // Do not carry a failed override across a disconnect.
+  if (!state.is_plugged) {
+    s_once_pending = false;
+  }
+  if (s_once_pending) {
+    if (!prv_release_hold()) {
+      return;
+    }
+    s_once_pending = false;
+    s_state = ChargeLimitState_OncePlugged;
+  }
+
   switch (s_state) {
     case ChargeLimitState_OnceWaitPlug:
       if (state.is_plugged) {
@@ -96,13 +113,15 @@ void battery_charge_limit_evaluate(PreciseBatteryChargeState state) {
   }
 
   if (limit >= 100U || !state.is_plugged) {
-    prv_set_timer(false);
-    prv_release_hold();
+    if (prv_release_hold()) {
+      prv_set_timer(false);
+    }
     return;
   }
 
   prv_set_timer(true);
-#if defined(CONFIG_BOARD_OBELIX) || (defined(CONFIG_BOARD_QEMU_PEBBLE) && defined(CONFIG_PLATFORM_EMERY))
+#if defined(CONFIG_BOARD_OBELIX) || \
+    (defined(CONFIG_BOARD_QEMU_PEBBLE) && defined(CONFIG_PLATFORM_EMERY))
   const uint32_t mpct = battery_state_get_millipercent();
 #else
   const uint32_t mpct = state.pct * 1000U;
@@ -112,8 +131,9 @@ void battery_charge_limit_evaluate(PreciseBatteryChargeState state) {
                                : (mpct >= limit * 1000U);
   if (should_hold) {
     // Reassert off while holding: fuel gauge can re-enable the charger after boot.
-    (void)pbl_charger_enable(CHARGER, false);
-    s_state = ChargeLimitState_Holding;
+    if (pbl_charger_enable(CHARGER, false) == 0) {
+      s_state = ChargeLimitState_Holding;
+    }
   } else {
     prv_release_hold();
   }
@@ -124,7 +144,10 @@ bool battery_charge_limit_is_active(void) {
 }
 
 void battery_charge_limit_charge_once_to_full(void) {
-  prv_release_hold();
+  s_once_pending = !prv_release_hold();
+  if (s_once_pending) {
+    return;
+  }
   s_state = battery_get_charge_state().is_plugged ? ChargeLimitState_OncePlugged
                                                   : ChargeLimitState_OnceWaitPlug;
   battery_charge_limit_refresh();
