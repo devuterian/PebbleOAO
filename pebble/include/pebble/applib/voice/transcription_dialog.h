@@ -46,11 +46,10 @@ void app_transcription_dialog_push(TranscriptionDialog *transcription_dialog);
 //! @param transcription_dialog Pointer to the \ref TranscriptionDialog to pop
 void transcription_dialog_pop(TranscriptionDialog *transcription_dialog);
 
-//! Updates the text in a \ref TranscriptionDialog.  Call it before pushing the
-//! dialog, which types out text of up to three lines.
-//! @param transcription_dialog Pointer to the \ref TranscriptionDialog text to set
-//! @param transcription The text to display
-//! @param transcription_len The length of the text in the transcription
+//! Sets the text before pushing the dialog. The dialog displays it immediately.
+//! @param transcription_dialog The dialog to update
+//! @param transcription NUL-terminated text that must remain valid while displayed
+//! @param transcription_len Unused; retained for compatibility
 void transcription_dialog_update_text(TranscriptionDialog *transcription_dialog,
                                       char *transcription, uint16_t transcription_len);
 
