@@ -274,3 +274,29 @@ PBL_TEST(alerts_preferences, dnd_auto_dismiss_keeps_explicit_off) {
   bool stored = true;
   pbl_test_assert(!prv_dnd_auto_dismiss_stored(&stored));
 }
+
+PBL_TEST(alerts_preferences, boot_preserves_nul_terminated_schedule_and_text_keys) {
+  const DoNotDisturbSchedule weekday = {.from_hour = 22, .to_hour = 7};
+  const DoNotDisturbSchedule weekend = {.from_hour = 23, .to_hour = 9};
+  const bool enabled = true;
+  const PreferredContentSize size = PreferredContentSizeSmall;
+#define STORE(key, value) \
+  prv_set(NOTIF_PREFS_FILE_NAME, NOTIF_PREFS_FILE_LEN, key, sizeof(key), &(value), sizeof(value))
+  STORE("dndWeekdaySchedule", weekday);
+  STORE("dndWeekendSchedule", weekend);
+  STORE("dndWeekdayScheduleEnabled", enabled);
+  STORE("dndWeekendScheduleEnabled", enabled);
+  STORE(PREF_KEY_NOTIF_TEXT_SIZE, size);
+#undef STORE
+  alerts_preferences_init();
+  DoNotDisturbScheduleSlot slot;
+  alerts_preferences_dnd_get_schedule_slot(0, &slot);
+  pbl_test_assert(slot.used && slot.enabled);
+  pbl_test_assert_eq(slot.schedule.from_hour, weekday.from_hour);
+  pbl_test_assert_eq(slot.schedule.to_hour, weekday.to_hour);
+  alerts_preferences_dnd_get_schedule_slot(1, &slot);
+  pbl_test_assert(slot.used && slot.enabled);
+  pbl_test_assert_eq(slot.schedule.from_hour, weekend.from_hour);
+  pbl_test_assert_eq(slot.schedule.to_hour, weekend.to_hour);
+  pbl_test_assert_eq(alerts_preferences_get_notification_content_size(), size);
+}

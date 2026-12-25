@@ -200,18 +200,32 @@ static const DoNotDisturbScheduleConfigKeys s_dnd_schedule_keys[NumDNDSchedules]
   }
 };
 
+// Older phones included the terminating NUL. Match the restore path during migration.
+static bool prv_pref_exists(struct pbl_settings_file *file, const char *key) {
+  const size_t len = strlen(key);
+  return pbl_settings_exists(file, key, len) || pbl_settings_exists(file, key, len + 1);
+}
+
+static void prv_delete_legacy_pref(struct pbl_settings_file *file, const char *key) {
+  const size_t len = strlen(key);
+  for (size_t n = len; n <= len + 1; ++n) {
+    if (pbl_settings_exists(file, key, n)) {
+      pbl_settings_delete(file, key, n);
+    }
+  }
+}
+
 // Notifications used to render with the legacy "textStyle" content size. Seed the dedicated
 // preference from it once so an existing choice survives. Shell prefs are not loaded yet
 // when this runs, so read their file directly. Default sizes, seeded or stored by older
 // firmware, become "Same as System" once.
 static void prv_migrate_notification_content_size(struct pbl_settings_file *file) {
-  if (pbl_settings_exists(file, PREF_KEY_NOTIF_TEXT_SIZE_SYSTEM,
-                          strlen(PREF_KEY_NOTIF_TEXT_SIZE_SYSTEM))) {
+  if (prv_pref_exists(file, PREF_KEY_NOTIF_TEXT_SIZE_SYSTEM)) {
     return;
   }
 
   bool changed = false;
-  if (!pbl_settings_exists(file, PREF_KEY_NOTIF_TEXT_SIZE, strlen(PREF_KEY_NOTIF_TEXT_SIZE))) {
+  if (!prv_pref_exists(file, PREF_KEY_NOTIF_TEXT_SIZE)) {
     changed = true;
     s_notification_content_size = NotificationContentSizeSystem;
     struct pbl_settings_file shell_prefs = {};
@@ -244,8 +258,7 @@ static void prv_migrate_notification_content_size(struct pbl_settings_file *file
 // Phones treat an unset pref as off, so store the default for them to sync.
 static void prv_migrate_dnd_auto_dismiss(struct pbl_settings_file *file) {
   const char *key = PREF_KEY_DND_AUTO_DISMISS;
-  if (pbl_settings_exists(file, key, strlen(key)) ||
-      pbl_settings_exists(file, key, strlen(key) + 1)) {
+  if (prv_pref_exists(file, key)) {
     return;
   }
 
@@ -254,38 +267,22 @@ static void prv_migrate_dnd_auto_dismiss(struct pbl_settings_file *file) {
 }
 
 static void prv_migrate_legacy_dnd_schedule(struct pbl_settings_file *file) {
-  // If Weekday schedule does not exist, assume that the other 3 settings files are missing as well
-  // Set the new schedules to the legacy schedule and delete the legacy schedule
-  if (!pbl_settings_exists(file, s_dnd_schedule_keys[WeekdaySchedule].schedule_pref_key,
-                           strlen(s_dnd_schedule_keys[WeekdaySchedule].schedule_pref_key))) {
-#define SET_PREF_ALREADY_OPEN(key, value) \
-  pbl_settings_set(file, key, strlen(key), value, sizeof(*(value)));
-
-    s_dnd_schedule[WeekdaySchedule].schedule = s_legacy_dnd_schedule;
-    SET_PREF_ALREADY_OPEN(s_dnd_schedule_keys[WeekdaySchedule].schedule_pref_key,
-                          &s_dnd_schedule[WeekdaySchedule].schedule);
-    s_dnd_schedule[WeekdaySchedule].enabled = s_legacy_dnd_schedule_enabled;
-    SET_PREF_ALREADY_OPEN(s_dnd_schedule_keys[WeekdaySchedule].enabled_pref_key,
-                          &s_dnd_schedule[WeekdaySchedule].enabled);
-    s_dnd_schedule[WeekendSchedule].schedule = s_legacy_dnd_schedule;
-    SET_PREF_ALREADY_OPEN(s_dnd_schedule_keys[WeekendSchedule].schedule_pref_key,
-                          &s_dnd_schedule[WeekendSchedule].schedule);
-    s_dnd_schedule[WeekendSchedule].enabled = s_legacy_dnd_schedule_enabled;
-    SET_PREF_ALREADY_OPEN(s_dnd_schedule_keys[WeekendSchedule].enabled_pref_key,
-                          &s_dnd_schedule[WeekendSchedule].enabled);
-#undef SET_PREF_ALREADY_OPEN
-
-#define DELETE_PREF(key)                               \
-  do {                                                 \
-    if (pbl_settings_exists(file, key, strlen(key))) { \
-      pbl_settings_delete(file, key, strlen(key));     \
-    }                                                  \
-  } while (0)
-
-    DELETE_PREF(PREF_KEY_LEGACY_DND_SCHEDULE);
-    DELETE_PREF(PREF_KEY_LEGACY_DND_SCHEDULE_ENABLED);
-#undef DELETE_PREF
+  for (int type = 0; type < NumDNDSchedules; ++type) {
+    const DoNotDisturbScheduleConfigKeys *keys = &s_dnd_schedule_keys[type];
+    DoNotDisturbScheduleConfig *config = &s_dnd_schedule[type];
+    if (!prv_pref_exists(file, keys->schedule_pref_key)) {
+      config->schedule = s_legacy_dnd_schedule;
+      pbl_settings_set(file, keys->schedule_pref_key, strlen(keys->schedule_pref_key),
+                       &config->schedule, sizeof(config->schedule));
+    }
+    if (!prv_pref_exists(file, keys->enabled_pref_key)) {
+      config->enabled = s_legacy_dnd_schedule_enabled;
+      pbl_settings_set(file, keys->enabled_pref_key, strlen(keys->enabled_pref_key),
+                       &config->enabled, sizeof(config->enabled));
+    }
   }
+  prv_delete_legacy_pref(file, PREF_KEY_LEGACY_DND_SCHEDULE);
+  prv_delete_legacy_pref(file, PREF_KEY_LEGACY_DND_SCHEDULE_ENABLED);
 }
 
 static const uint8_t s_dnd_schedule_days[NumDNDSchedules] = {
@@ -312,7 +309,7 @@ static bool prv_slot_mirrors_legacy(DoNotDisturbScheduleType type,
 }
 
 static void prv_migrate_dnd_schedule_slots(struct pbl_settings_file *file) {
-  if (pbl_settings_exists(file, s_dnd_schedule_slot_keys[0], strlen(s_dnd_schedule_slot_keys[0]))) {
+  if (prv_pref_exists(file, s_dnd_schedule_slot_keys[0])) {
     return;
   }
 
@@ -363,11 +360,12 @@ static void prv_migrate_legacy_first_use_settings(struct pbl_settings_file *file
   bool smart_dnd_first_use_complete;
 
   // Migrate the old first use dialog prefs
-#define RESTORE_AND_DELETE_PREF(key, var)                                   \
-  do {                                                                      \
-    if (pbl_settings_get(file, key, strlen(key), &var, sizeof(var)) == 0) { \
-      pbl_settings_delete(file, key, strlen(key));                          \
-    }                                                                       \
+#define RESTORE_AND_DELETE_PREF(key, var)                                       \
+  do {                                                                          \
+    if (pbl_settings_get(file, key, strlen(key), &var, sizeof(var)) == 0 ||     \
+        pbl_settings_get(file, key, strlen(key) + 1, &var, sizeof(var)) == 0) { \
+      prv_delete_legacy_pref(file, key);                                        \
+    }                                                                           \
   } while (0)
 
   RESTORE_AND_DELETE_PREF(PREF_KEY_LEGACY_DND_MANUAL_FIRST_USE, manual_dnd_first_use_complete);
@@ -440,12 +438,12 @@ static void prv_set_vibe_scores_based_on_legacy_intensity(VibeIntensity intensit
 static void prv_migrate_vibe_intensity_to_vibe_scores(struct pbl_settings_file *file) {
   // We use the existence of the notifications vibe score pref as a shallow measurement of whether
   // or not the user has migrated to vibe scores
-  const bool user_has_migrated_to_vibe_scores = pbl_settings_exists(
-      file, PREF_KEY_VIBE_SCORE_NOTIFICATIONS, strlen(PREF_KEY_VIBE_SCORE_NOTIFICATIONS));
+  const bool user_has_migrated_to_vibe_scores =
+      prv_pref_exists(file, PREF_KEY_VIBE_SCORE_NOTIFICATIONS);
 
   if (!user_has_migrated_to_vibe_scores) {
     // If the user previously set a vibration intensity, set the vibe scores based on that intensity
-    if (pbl_settings_exists(file, PREF_KEY_VIBE_INTENSITY, strlen(PREF_KEY_VIBE_INTENSITY))) {
+    if (prv_pref_exists(file, PREF_KEY_VIBE_INTENSITY)) {
       prv_set_vibe_scores_based_on_legacy_intensity(s_vibe_intensity);
     } else if (clock_is_timezone_set()) {
       // Otherwise, if the timezone has been set, then we assume this is a user on 3.10 and lower
@@ -459,12 +457,12 @@ static void prv_migrate_vibe_intensity_to_vibe_scores(struct pbl_settings_file *
   // PREF_KEY_VIBE, which used to track whether the user enabled/disabled vibrations, has been
   // deprecated in favor of the "disabled vibe score", VibeScoreId_Disabled, so switch to using it
   // and delete PREF_KEY_VIBE from the settings file if PREF_KEY_VIBE exists in the settings file
-  if (pbl_settings_exists(file, PREF_KEY_VIBE, strlen(PREF_KEY_VIBE))) {
+  if (prv_pref_exists(file, PREF_KEY_VIBE)) {
     if (!s_vibe_on_notification) {
       s_vibe_score_notifications = VibeScoreId_Disabled;
       s_vibe_score_incoming_calls = VibeScoreId_Disabled;
     }
-    pbl_settings_delete(file, PREF_KEY_VIBE, strlen(PREF_KEY_VIBE));
+    prv_delete_legacy_pref(file, PREF_KEY_VIBE);
   }
 }
 
