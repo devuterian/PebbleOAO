@@ -13,18 +13,51 @@
 
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
 wt="${MARIE_UPSTREAM_CHECK_DIR:-$HOME/.cache/marie-upstream-check}"
 notify=false
 [ "${1:-}" = "--notify" ] && notify=true
 
+refuse() {
+  printf 'Refusing to reset an unverified worktree: %s\n' "$wt" >&2
+  exit 1
+}
+
+# Keep ownership metadata outside the checkout so git clean and merges cannot replace it.
+verify_worktree() {
+  [ -f "$wt/.git" ] && [ ! -L "$wt/.git" ] || refuse
+  local dir common
+  dir="$(git -C "$wt" rev-parse --absolute-git-dir)" || refuse
+  common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)" || refuse
+  [[ "$dir" == "$common"/worktrees/* ]] || refuse
+  [ "$(git -C "$wt" rev-parse --show-toplevel)" = "$wt" ] || refuse
+  [ "$(<"$dir/gitdir")" = "$wt/.git" ] || refuse
+  [ "$(git -C "$wt" rev-parse --abbrev-ref HEAD)" = HEAD ] || refuse
+  marker="$dir/.marie-upstream-check-worktree"
+}
+
+wt="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$wt")"
+[ "$wt" != "$root" ] || refuse
+create=false
+if [ -e "$wt" ]; then
+  verify_worktree
+  [ -f "$marker" ] && [ ! -L "$marker" ] && [ "$(<"$marker")" = "$wt" ] || refuse
+else
+  create=true
+fi
+
 git -C "$root" fetch -q upstream main
 git -C "$root" fetch -q origin main
 
-if [ ! -e "$wt/.git" ]; then
+if $create; then
   mkdir -p "$(dirname "$wt")"
   git -C "$root" worktree add -q --detach "$wt" origin/main
 fi
+verify_worktree
+if $create; then
+  (set -C; printf '%s\n' "$wt" > "$marker")
+fi
+[ -f "$marker" ] && [ ! -L "$marker" ] && [ "$(<"$marker")" = "$wt" ] || refuse
 git -C "$wt" merge --abort 2>/dev/null || true
 git -C "$wt" checkout -q --detach --force origin/main
 git -C "$wt" clean -qfd
