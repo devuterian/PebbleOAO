@@ -334,6 +334,7 @@ config EXPERIMENTAL_FEATURES
 
 config SETTINGS_ICONS
     bool "Settings menu icons"
+    default y if BOARD_OBELIX
     help
       Show icons next to entries in the system Settings menu.
 
