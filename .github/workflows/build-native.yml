@@ -6,6 +6,7 @@ on:
   pull_request:
     branches: [main, '*-branch']
   workflow_call:
+  workflow_dispatch:
 
 jobs:
   changes-native:
@@ -13,7 +14,7 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
-      should-build: ${{ github.event_name == 'push' || steps.filter.outputs.src == 'true' }}
+      should-build: ${{ github.event_name != 'pull_request' || steps.filter.outputs.src == 'true' }}
     steps:
       - uses: dorny/paths-filter@v4
         if: github.event_name == 'pull_request'
@@ -40,29 +41,19 @@ jobs:
               - 'pbl.yml'
               - 'requirements.txt'
 
-  build-native:
+  build-native-linux:
     needs: changes-native
     if: needs.changes-native.outputs.should-build == 'true'
-    runs-on: ${{ matrix.os }}
-    container: ${{ matrix.container }}
+    runs-on: ubuntu-24.04
+    container: ghcr.io/coredevices/pebbleos-docker:v23
 
     strategy:
       fail-fast: false
-      # Limit concurrent requests for hosted macOS runners.
-      max-parallel: 2
       matrix:
-        host: [linux, macos]
         platform: [basalt, flint, emery, gabbro]
-        include:
-          - host: linux
-            os: ubuntu-24.04
-            container: ghcr.io/coredevices/pebbleos-docker:v23
-          - host: macos
-            os: macos-latest
 
     steps:
       - name: Mark Github workspace as safe
-        if: matrix.host == 'linux'
         run: git config --system --add safe.directory "${GITHUB_WORKSPACE}"
 
       - name: Checkout
@@ -76,31 +67,9 @@ jobs:
           submodules: true
 
       - name: Restore the compiler cache
-        if: matrix.host == 'linux'
         uses: ./.github/actions/ccache
         with:
           key: native-${{ matrix.platform }}
-
-      - name: Install host dependencies (macOS)
-        if: matrix.host == 'macos'
-        run: brew install $(grep -v '^#' requirements-brew.txt)
-
-      # The SDK's ARM toolchain builds the app side of the SDK, which the
-      # interpreter of third-party apps is generated from.
-      - name: Install the PebbleOS SDK (macOS)
-        if: matrix.host == 'macos'
-        shell: bash
-        run: |
-          version=$(cat SDK_VERSION)
-          curl -LsSf --retry 5 --retry-all-errors \
-            "https://github.com/coredevices/PebbleOS-SDK/releases/download/v$version/pebbleos-sdk-installer.sh" |
-            sh -s -- --version "$version" --defaults
-
-      - name: Set up Python (macOS)
-        if: matrix.host == 'macos'
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
 
       - name: Install Python dependencies
         run: |
@@ -117,7 +86,6 @@ jobs:
         run: pbl build
 
       - name: Save the compiler cache
-        if: matrix.host == 'linux'
         uses: ./.github/actions/ccache-save
         with:
           key: native-${{ matrix.platform }}
@@ -137,10 +105,83 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: native-smoke-${{ matrix.host }}-${{ matrix.platform }}
+          name: native-smoke-linux-${{ matrix.platform }}
           path: |
             build/smoke.log
             build/smoke.bmp
+
+  # Share one hosted macOS runner and SDK installation across platforms.
+  build-native-macos:
+    needs: changes-native
+    if: needs.changes-native.outputs.should-build == 'true'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Rebase onto target branch
+        uses: ./.github/actions/rebase
+        with:
+          submodules: true
+
+      - name: Install host dependencies
+        run: brew install $(grep -v '^#' requirements-brew.txt)
+
+      # The SDK's ARM toolchain builds the app side of the SDK, which the
+      # interpreter of third-party apps is generated from.
+      - name: Install the PebbleOS SDK
+        shell: bash
+        run: |
+          version=$(cat SDK_VERSION)
+          curl -LsSf --retry 5 --retry-all-errors \
+            "https://github.com/coredevices/PebbleOS-SDK/releases/download/v$version/pebbleos-sdk-installer.sh" |
+            sh -s -- --version "$version" --defaults
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Install Python dependencies
+        run: |
+          pip install -U pip
+          pip install -r requirements.txt
+
+      - name: Build and smoke test each platform
+        shell: bash
+        env:
+          SDL_VIDEODRIVER: dummy
+        run: |
+          failed=0
+          for platform in basalt flint emery gabbro; do
+            echo "::group::$platform"
+            build_dir="build/$platform"
+            results="$GITHUB_WORKSPACE/smoke-artifacts/$platform"
+            mkdir -p "$results"
+            config=$(tr '[:lower:]' '[:upper:]' <<< "$platform")
+            if ! (
+              pbl configure --build-dir "$build_dir" --board native "-DCONFIG_PLATFORM_${config}=y" pebble/apps/normal &&
+              pbl build --build-dir "$build_dir" &&
+              cd "$build_dir" &&
+              ./pebbleos -t 45 -S smoke.bmp < /dev/null | tee "$results/smoke.log" &&
+              cp smoke.bmp "$results/" &&
+              grep -q "Starting Launcher" "$results/smoke.log"
+            ); then
+              echo "::error::Native build or smoke test failed for $platform"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failed"
+
+      - name: Store smoke test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-smoke-macos
+          path: smoke-artifacts/
 
   # The documentation playground runs the builds of main: Read the Docs
   # downloads them (docs/_scripts/pbl_playground_fetch_rtd.py)
@@ -207,13 +248,14 @@ jobs:
           if-no-files-found: error
 
   build-native-status:
-    needs: [changes-native, build-native, build-wasm]
+    needs: [changes-native, build-native-linux, build-native-macos, build-wasm]
     if: always()
     runs-on: ubuntu-24.04
     steps:
       - if: >-
-          needs.build-native.result == 'failure' ||
-          needs.build-native.result == 'cancelled' ||
-          needs.build-wasm.result == 'failure' ||
-          needs.build-wasm.result == 'cancelled'
+          needs.changes-native.result != 'success' ||
+          (needs.changes-native.outputs.should-build == 'true' && (
+            needs.build-native-linux.result != 'success' ||
+            needs.build-native-macos.result != 'success' ||
+            needs.build-wasm.result != 'success'))
         run: exit 1
