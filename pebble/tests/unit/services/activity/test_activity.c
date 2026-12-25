@@ -82,6 +82,7 @@ void health_tracking_ui_feature_show_disabled(void) {
 // These are declared as PBL_T_STATIC in activity.c
 void prv_hrm_subscription_cb(PebbleHRMEvent *hrm_event, void *context);
 void prv_spo2_subscription_cb(PebbleHRMEvent *hrm_event, void *context);
+bool prv_activity_spo2_can_start_attempt(void);
 void prv_minute_sys_work_cb(void *data);
 
 void hrm_manager_handle_prefs_changed(void) {
@@ -2908,6 +2909,19 @@ PBL_TEST(activity, spo2_prefers_high_confidence) {
 }
 
 // ---------------------------------------------------------------------------------------
+PBL_TEST(activity, workout_spo2_uses_confidence_while_walking) {
+  ActivityState *state = activity_private_state();
+  state->hr.currently_sampling = false;
+  state->spo2.currently_sampling = false;
+  state->last_minute_steps = ACTIVITY_SPO2_MAX_STEPS_PER_MIN + 1;
+  state->hr.metrics.current_confidence = 59;
+  pbl_test_assert(!prv_activity_spo2_can_start_attempt());
+  state->hr.metrics.current_confidence = 60;
+  pbl_test_assert(prv_activity_spo2_can_start_attempt());
+  state->hr.currently_sampling = true;
+  pbl_test_assert(!prv_activity_spo2_can_start_attempt());
+}
+
 // The background SpO2 window waits for a minute without walking.
 PBL_TEST(activity, spo2_deferred_while_walking) {
   activity_prefs_set_spo2_enabled(true);

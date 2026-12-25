@@ -323,7 +323,7 @@ static void prv_spo2_set_sampling(bool sampling, uint32_t now_ts) {
 #endif // CONFIG_SERVICE_HRM
 
 // ------------------------------------------------------------------------------------------------
-// SpO2 needs static conditions: the wearer must not have been walking in the last minute.
+// Daily SpO2 needs static conditions: the wearer must not have been walking in the last minute.
 #ifdef CONFIG_SERVICE_HRM
 static bool prv_spo2_wearer_is_still(void) {
   return s_activity_state.last_minute_steps <= ACTIVITY_SPO2_MAX_STEPS_PER_MIN;
@@ -385,12 +385,6 @@ static void prv_spo2_subscription_update(uint32_t now_ts) {
 
     // SpO2 needs the wearer to be still; wait for a minute without walking.
     if (!s_activity_state.spo2.currently_sampling && !prv_spo2_wearer_is_still()) {
-      return;
-    }
-
-    // SpO2 needs the wearer to be still; wait for a minute without walking.
-    if (!s_activity_state.spo2.currently_sampling &&
-        (s_activity_state.last_minute_steps > ACTIVITY_SPO2_MAX_STEPS_PER_MIN)) {
       return;
     }
 
@@ -510,7 +504,8 @@ static bool prv_activity_spo2_signal_clean_enough(void) {
 // Whether we may open an attempt now. Mirrors the deferral the two daily readers already apply to
 // us: they share the one optical path, so starting on top of an open daily window would take the
 // path away from it mid-measurement. Defer instead and retry on the next tick.
-static bool prv_activity_spo2_can_start_attempt(void) {
+// During activity, use HR confidence instead of the daily step limit.
+PBL_T_STATIC bool prv_activity_spo2_can_start_attempt(void) {
   return !s_activity_state.hr.currently_sampling && !s_activity_state.spo2.currently_sampling &&
          prv_activity_spo2_signal_clean_enough();
 }
