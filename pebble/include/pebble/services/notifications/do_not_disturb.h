@@ -6,8 +6,9 @@
 #include <pbl/cron/cron.h>
 #include <pbl/kernel/compiler.h>
 #include <pbl/util/units.h>
+#include <pbl/wire/wire.h>
 
-#include <kernel/events.h>
+#include <pebble/core/pebble_tasks.h>
 #include <pebble/services/notifications/alerts_preferences.h>
 
 /**
@@ -28,9 +29,16 @@
  * - Until wake: active right away, ends once waking up from the next sleep is confirmed, or after
  *   18 hours at the latest.
  *
- * Every change of the active state posts a @c PEBBLE_DO_NOT_DISTURB_EVENT.
+ * Every change of the active state notifies @ref do_not_disturb_chan.
  * @{
  */
+
+/**
+ * @brief Notified when DND becomes active or inactive, with the new state as data.
+ *
+ * The data is a @c bool cast to a pointer: `(bool)(uintptr_t)data`.
+ */
+PBL_WIRE_CHANNEL_DECLARE(do_not_disturb_chan);
 
 /**
  * @brief Daily DND period, in local time.
@@ -248,12 +256,21 @@ void do_not_disturb_handle_clock_change(void);
  */
 void do_not_disturb_handle_pref_synced(void);
 
-/**
- * @brief Re-evaluate smart DND after a calendar event.
- *
- * @param e Calendar event.
- */
-void do_not_disturb_handle_calendar_event(PebbleCalendarEvent *e);
+/** @brief Re-evaluate smart DND after a change of ongoing calendar events. */
+void do_not_disturb_handle_calendar_change(void);
+
+typedef enum PebbleActivityEventType {
+  PebbleActivityEvent_TrackingStarted,
+  PebbleActivityEvent_TrackingStopped,
+  PebbleActivityEvent_SleepStateChanged,
+  PebbleActivityEventNum,
+} PebbleActivityEventType;
+
+typedef struct PebbleActivityEvent {
+  PebbleActivityEventType type;
+  uint8_t sleep_state;
+  bool wake_confirmed;
+} PebbleActivityEvent;
 
 /**
  * @brief Re-evaluate sleep-aware DND after an activity event.

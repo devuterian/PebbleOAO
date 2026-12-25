@@ -15,7 +15,7 @@ After that `pbl` is on the `PATH` whenever the virtual environment is
 active. Run it from anywhere inside the checkout:
 
 ```shell
-pbl configure --board asterix
+pbl configure --board asterix pebble/apps/normal
 pbl build
 pbl run
 ```
@@ -25,18 +25,19 @@ command's own options.
 
 ## Commands
 
-| Build | Device |
-| --- | --- |
-| {doc}`configure` | {doc}`run` |
-| {doc}`build` | {doc}`console` |
-| {doc}`bundle` | {doc}`debug` |
-| {doc}`menuconfig` | {doc}`debugserver` |
-| {doc}`clean` | {doc}`emulator` |
-| {doc}`test` | {doc}`image_resources` |
-| {doc}`itest` | {doc}`image_recovery` |
-| {doc}`samples` | {doc}`erase` |
-| {doc}`sdk` | {doc}`lab` |
-| | {doc}`power` |
+| Build | Device | Pebble application |
+| --- | --- | --- |
+| {doc}`configure` | {doc}`run` | {doc}`bundle` |
+| {doc}`build` | {doc}`console` | {doc}`sdk` |
+| {doc}`menuconfig` | {doc}`debug` | {doc}`feed` |
+| {doc}`clean` | {doc}`debugserver` | {doc}`image_resources` |
+| {doc}`test` | {doc}`emulator` | {doc}`image_recovery` |
+| {doc}`itest` | {doc}`erase` | |
+| {doc}`samples` | {doc}`lab` | |
+| | {doc}`power` | |
+
+The Pebble application's commands are extension commands, declared in
+`pbl.yml` and kept in `pebble/tools/pbl_commands/` ({doc}`extending`).
 
 ## Shared options
 
@@ -55,8 +56,8 @@ name:
 Separate build directories let several boards be built side by side:
 
 ```shell
-pbl -b build-qemu configure --board qemu_pebble/m33
-pbl -b build-asterix configure --board asterix
+pbl -b build-qemu configure --board qemu_pebble/m33 pebble/apps/normal
+pbl -b build-asterix configure --board asterix pebble/apps/normal
 pbl -b build-asterix run
 ```
 
@@ -67,7 +68,7 @@ pbl -b build-asterix run
 - The **workspace** is wherever `pbl.yml` is, found by walking up from the
   current directory. That file also names the build and test directories.
 - The **build** is read back from its own byproducts: `.config` for every
-  `CONFIG_` symbol, `CMakeCache.txt` for the board, the variant and the
+  `CONFIG_` symbol, `CMakeCache.txt` for the board, the application and the
   project name the artifacts are named after. Configuring is therefore the
   only way to tell `pbl` about a build, and reconfiguring is enough to
   change its mind.
@@ -87,10 +88,11 @@ board can be flashed with one runner and debugged with another;
 
 | Runner | Boards | Operations |
 | --- | --- | --- |
-| `openocd` | asterix, stm32h747i_disco, nucleo_g431rb, rpi_pico2_w | flash (with resources), erase, debug, debugserver |
+| `openocd` | asterix, stm32h747i_disco, nucleo_g431rb, nucleo_h723zg, nucleo_h743zi, stm32l562e_dk, rpi_pico2_w | flash (with resources), erase, debug, debugserver |
 | `nrfutil` | asterix, nrf52840dk, nrf52dk, nrf54l15dk, nrf54lm20dk | flash (with resources), erase |
 | `sftool` | obelix, getafix, sf32lb57_dpi_hdk | flash (with resources), erase |
-| `probe-rs` | asterix, obelix, getafix, stm32h747i_disco, nucleo_g431rb, nrf52840dk, nrf52dk, nrf54l15dk, nrf54lm20dk, rpi_pico2_w | debug, debugserver |
+| `jlink` | pac55723evk1 | flash, debug, debugserver |
+| `probe-rs` | asterix, obelix, getafix, stm32h747i_disco, nucleo_g431rb, nucleo_h723zg, nucleo_h743zi, stm32l562e_dk, nrf52840dk, nrf52dk, nrf54l15dk, nrf54lm20dk, rpi_pico2_w, gd32e507z_eval | flash, debug, debugserver |
 | `phone` | asterix, obelix, getafix | flash (always with resources) |
 | `qemu` | qemu_* | run, debug, debugserver |
 | `native` | native_* | run, debug |
@@ -117,6 +119,11 @@ default to the lab's device, see {doc}`lab`. Where
 probe-rs misreports the flash region to GDB, the file's `gdb-flash` gives
 it, so that GDB sets hardware breakpoints there.
 
+The `jlink` runner needs the SEGGER J-Link software and a J-Link probe. It
+takes the device, as J-Link names it, from the board's `support/jlink.yml`,
+with its optional `interface` (SWD by default) and `speed` in kHz (4000 by
+default). `--probe` takes the serial number of one of several probes.
+
 The `phone` runner needs no programmer: it goes through the Pebble app's
 Developer Connection, at the phone address given with `--address`. It needs
 libpebble2.
@@ -127,13 +134,11 @@ libpebble2.
 
 configure.md
 build.md
-bundle.md
 menuconfig.md
 clean.md
 test.md
 itest.md
 samples.md
-sdk.md
 ```
 
 ```{toctree}
@@ -145,11 +150,20 @@ console.md
 debug.md
 debugserver.md
 emulator.md
-image_resources.md
-image_recovery.md
 erase.md
 lab.md
 power.md
+```
+
+```{toctree}
+:hidden:
+:caption: Pebble application
+
+bundle.md
+sdk.md
+feed.md
+image_resources.md
+image_recovery.md
 ```
 
 ```{toctree}

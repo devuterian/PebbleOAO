@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <pbl/wire/wire.h>
+
 #include <pebble/services/runlevel.h>
 
 /**
@@ -12,8 +14,12 @@
  * @{
  */
 
-/** @brief Early initialization the kernel depends on: initializes the filesystem. */
-void services_normal_early_init(void);
+/**
+ * @brief Early initialization the kernel depends on: initializes the filesystem.
+ *
+ * @return 0, or the error mounting the filesystem.
+ */
+int services_normal_early_init(void);
 
 /** @brief Initialize the normal firmware services. */
 void services_normal_init(void);
@@ -24,5 +30,11 @@ void services_normal_init(void);
  * @param runlevel Runlevel to apply.
  */
 void services_normal_set_runlevel(RunLevel runlevel);
+
+/** @brief Wall clock or time zone changed. */
+PBL_WIRE_CHANNEL_DECLARE(normal_time_change_chan);
+
+/** @brief Handle a change of the wall clock time, on Main. */
+void services_normal_handle_time_change(void);
 
 /** @} */

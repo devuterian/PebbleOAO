@@ -42,7 +42,7 @@ builds with `CONFIG_SENSOR_SHELL`. Such options are off by default, as most of
 these commands are bring-up tools; only the commands the integration tests
 rely on are built with `CONFIG_SHELL` alone. `CONFIG_DRIVER_SHELL` and
 `CONFIG_SUBSYS_SHELL` turn on every driver or subsystem command group at
-once, e.g. `pbl configure --board obelix@pvt -DCONFIG_DRIVER_SHELL=y`, and
+once, e.g. `pbl configure --board obelix@pvt -DCONFIG_DRIVER_SHELL=y pebble/apps/normal`, and
 `CONFIG_KERNEL_SHELL` the kernel debugging commands.
 
 ```c
@@ -68,8 +68,9 @@ run on, so their output goes back where the command came from. Commands of
 every instance run on SysWorkq.
 
 - **Interactive** instances (with a prompt) feed received characters with
-  `pbl_shell_input_from_isr()`. The core does line editing, echo, the prompt
-  and tab completion of command names on SysWorkq.
+  `pbl_shell_input_from_isr()`. The core does line editing, echo, the prompt,
+  tab completion of command names and, with `CONFIG_SHELL_HISTORY`, recall
+  of earlier lines with the arrow keys on SysWorkq.
 - **Line** instances (no prompt) submit whole command lines with
   `pbl_shell_execute_line()`, and get a `done` callback when the command
   finishes.

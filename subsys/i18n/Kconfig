@@ -11,7 +11,7 @@ if I18N
 
 config I18N_KOREAN
     bool "Built-in Korean and TUMBLED fonts"
-    default y if BOARD_OBELIX || BOARD_QEMU_EMERY
+    default y if BOARD_OBELIX || (BOARD_QEMU_PEBBLE && PLATFORM_EMERY)
     help
       Include Korean strings and Korean/Japanese TUMBLED font subsets
       on Time 2 without changing the flash partition layout.

@@ -4,6 +4,7 @@
 """The console commands the harness uses, as the firmware spells them: the
 shell (CONFIG_SHELL), or the prompt it replaced."""
 
+from harness.build import FIRMWARE, RECOVERY_FIRMWARE
 from harness.errors import Unsupported
 
 SHELL = {
@@ -26,6 +27,12 @@ SHELL = {
     "windows": "pebble ui windows",
 }
 
+# An application other than the firmware or the recovery firmware has the
+# shell without their commands: the one every shell has tells that it answers.
+APPLICATION = {
+    "version": "help",
+}
+
 PROMPT = {
     "app_launch": "app launch {id}",
     "app_list": "app list",
@@ -43,7 +50,10 @@ PROMPT = {
 def command(build, name, **args):
     """Command ``name`` with ``args``, for ``build``'s console."""
     shell = bool(build.config.get("CONFIG_SHELL"))
-    table = SHELL if shell else PROMPT
+    if build.application not in (FIRMWARE, RECOVERY_FIRMWARE):
+        table = APPLICATION
+    else:
+        table = SHELL if shell else PROMPT
     if name not in table:
         raise Unsupported(
             f"no {name!r} command in the {'shell' if shell else 'prompt'}"

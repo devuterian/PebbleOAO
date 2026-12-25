@@ -20,22 +20,22 @@
 
 // Other cores share the registers on some SoCs: their hardware spinlock takes them, and locks
 // interrupts, which alone protect them otherwise
-static int prv_lock(const struct pbl_hwspinlock *lock) {
+static int prv_lock(const struct pbl_pinctrl_stm32 *ctrl) {
 #ifdef CONFIG_HWSPINLOCK
-  return pbl_hwspinlock_lock(lock);
+  return pbl_hwspinlock_lock(&ctrl->hwlock);
 #else
-  (void)lock;
+  (void)ctrl;
   pbl_irq_lock();
 
   return 0;
 #endif
 }
 
-static void prv_unlock(const struct pbl_hwspinlock *lock) {
+static void prv_unlock(const struct pbl_pinctrl_stm32 *ctrl) {
 #ifdef CONFIG_HWSPINLOCK
-  pbl_hwspinlock_unlock(lock);
+  pbl_hwspinlock_unlock(&ctrl->hwlock);
 #else
-  (void)lock;
+  (void)ctrl;
   pbl_irq_unlock();
 #endif
 }
@@ -69,18 +69,23 @@ static int prv_configure_pin(const struct pbl_pinctrl_stm32 *ctrl, uint32_t pin)
     moder = GPIO_MODER_ANALOG;
   } else if (mode >= MODE_AF0) {
     moder = GPIO_MODER_AF;
+  } else if ((pin & PBL_PINCTRL_STM32_OUT) != 0U) {
+    moder = GPIO_MODER_OUTPUT;
   } else {
     moder = GPIO_MODER_INPUT;
   }
 
-  ret = pbl_clk_enable(&ctrl->clks[port]);
-  if (ret != 0) {
-    return ret;
+  // The clock stays on, the port keeping the pin configured: it is enabled once
+  if (!pbl_clk_is_enabled(&ctrl->clks[port])) {
+    ret = pbl_clk_enable(&ctrl->clks[port]);
+    if (ret != 0) {
+      return ret;
+    }
   }
 
   base = ctrl->base + port * STM32_GPIO_PORT_SIZE;
 
-  ret = prv_lock(&ctrl->hwlock);
+  ret = prv_lock(ctrl);
   if (ret != 0) {
     return ret;
   }
@@ -94,10 +99,14 @@ static int prv_configure_pin(const struct pbl_pinctrl_stm32 *ctrl, uint32_t pin)
             PBL_FIELD_GET(PBL_PINCTRL_STM32_SPEED_MSK, pin));
   prv_field(base + STM32_GPIO_PUPDR_OFFSET, GPIO_PUPDR_MASK(line),
             PBL_FIELD_GET(PBL_PINCTRL_STM32_PUPD_MSK, pin));
+  if (moder == GPIO_MODER_OUTPUT) {
+    pbl_writel(
+        (pin & PBL_PINCTRL_STM32_OUT_HIGH) != 0U ? GPIO_BSRR_SET(line) : GPIO_BSRR_RESET(line),
+        base + STM32_GPIO_BSRR_OFFSET);
+  }
   prv_field(base + STM32_GPIO_MODER_OFFSET, GPIO_MODER_MASK(line), moder);
-  prv_unlock(&ctrl->hwlock);
+  prv_unlock(ctrl);
 
-  // The clock stays on: the port keeps the pin configured
   return 0;
 }
 
@@ -154,6 +163,8 @@ const struct pbl_pinctrl_controller_ops pbl_pinctrl_stm32_ops = {
     .num_pins = PBL_ARRAY_SIZE(sym##_pins),           \
   }
 
+#include PBL_DT_INSTANCES(st_stm32f429_pinctrl_pinctrl_controller)
 #include PBL_DT_INSTANCES(st_stm32g431_pinctrl_pinctrl_controller)
 #include PBL_DT_INSTANCES(st_stm32h743_pinctrl_pinctrl_controller)
+#include PBL_DT_INSTANCES(st_stm32l562_pinctrl_pinctrl_controller)
 #include PBL_DT_INSTANCES(st_stm32g431_pinctrl_pinctrl)

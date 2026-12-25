@@ -70,7 +70,16 @@ struct pbl_pinctrl_rp2350 {
 
 /** @cond INTERNAL_HIDDEN */
 extern const struct pbl_pinctrl_controller pbl_pinctrl_rp2350;
+extern const struct pbl_pinctrl_rp2350 pbl_pinctrl_rp2350_inst;
 extern const struct pbl_pinctrl_controller_ops pbl_pinctrl_rp2350_ops;
+
+/**
+ * @brief Configure a Bank 0 pin's function and pad options on the controller.
+ *
+ * @param pin_cfg Packed pin, function selector, and pad options.
+ * @return 0 on success, -EINVAL if the pin is out of range.
+ */
+int pbl_pinctrl_rp2350_configure_pin(uint32_t pin_cfg);
 /** @endcond */
 
 /** @brief The Bank 0 pin controller. */
@@ -90,11 +99,14 @@ extern const struct pbl_pinctrl_controller_ops pbl_pinctrl_rp2350_ops;
 #define PBL_PINCTRL_RP2350_DEFINE(sym, _name, _io_base, _pads_base, _rst_io, _rst_pads, _num_pads) \
   PBL_DEVICE_STATE_DEFINE(sym);                                                                    \
   static struct pbl_pinctrl_rp2350_state sym##_rp2350_state;                                       \
-  PBL_DEVICE_INSTANCE(sym, struct pbl_pinctrl_rp2350, struct pbl_pinctrl_controller, ctrl) {       \
+  PBL_DEVICE_INSTANCE(sym, struct pbl_pinctrl_rp2350, struct pbl_pinctrl_controller, ctrl) = {     \
     .ctrl = PBL_PINCTRL_CONTROLLER_INIT(sym, _name, nullptr, &pbl_pinctrl_rp2350_ops, (_num_pads), \
                                         nullptr),                                                  \
-    .state = &sym##_rp2350_state, .io_base = (_io_base), .pads_base = (_pads_base),                \
-    .rst_io = _rst_io, .rst_pads = _rst_pads,                                                      \
+    .state = &sym##_rp2350_state,                                                                  \
+    .io_base = (_io_base),                                                                         \
+    .pads_base = (_pads_base),                                                                     \
+    .rst_io = _rst_io,                                                                             \
+    .rst_pads = _rst_pads,                                                                         \
   }
 
 /** @} */

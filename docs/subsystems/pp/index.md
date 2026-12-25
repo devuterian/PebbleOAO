@@ -144,15 +144,15 @@ PBL_PP_SESSION_LISTENER_DEFINE(my_service, prv_session_cb, NULL);
 Data logging, analytics and the cache of the session's capabilities
 are listeners. Listeners run in the context of the transport,
 which may hold its own lock, so they must not block. Apps learn about
-sessions through `PEBBLE_COMM_SESSION_EVENT`, which a listener of the firmware
-(`pebble/kernel/pp.c`) puts for every session that opens or closes.
+sessions through `comm_session_chan`, which a listener of the firmware
+(`pebble/apps/common/core/pp.c`) publishes on whenever a session opens or closes.
 
 ## Main thread
 
 The subsystem needs one thread of the application, the main thread: transports
 send from it, and some endpoint handlers run on it. The application implements
 `pbl_pp_main_call()` and `pbl_pp_main_is_current()` (`include/pbl/pp/main.h`)
-for it. In the firmware it is KernelMain. It must not be SysWorkq, where the
+for it. In the firmware it is the main task. It must not be SysWorkq, where the
 other handlers run and may wait for a transport to make room.
 
 ## Endpoints
@@ -172,15 +172,15 @@ PBL_PP_ENDPOINT_DEFINE(PBL_PP_ENDPOINT_PING, prv_ping_handler);
 | Macro | Handling |
 |---|---|
 | `PBL_PP_ENDPOINT_DEFINE()` | The default receiver copies the payload to the kernel heap and runs the handler on SysWorkq |
-| `PBL_PP_ENDPOINT_DEFINE_MAIN()` | The same, on the main thread, for handlers whose events must stay ordered with `PEBBLE_COMM_SESSION_EVENT` |
+| `PBL_PP_ENDPOINT_DEFINE_MAIN()` | The same, on the main thread, for handlers whose events must stay ordered with the session notifications |
 | `PBL_PP_ENDPOINT_DEFINE_RECEIVER()` | A receiver of the endpoint's own buffers the message, such as Put Bytes into its download buffer or AppMessage into the app's inbox |
 
 Messages for unknown endpoints are answered on the meta endpoint (see
 {ref}`pp-meta`).
 
-An endpoint exists if the code defining it is built. Endpoints left out of
-recovery firmware are guarded with `CONFIG_RECOVERY_FW`, which keeps PRF to
-the few endpoints it needs to update the firmware. Each definition is a
+An endpoint exists if the code defining it is built. A service whose endpoint
+an image can go without has an option for it, so a minimal image keeps only
+the endpoints it needs. Each definition is a
 symbol named after its ID, so defining an ID twice fails to link, and the
 handler's type is checked.
 

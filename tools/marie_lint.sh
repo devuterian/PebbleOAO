@@ -13,10 +13,10 @@ cd "$root"
 
 py_files=(
   tools/marie_release.py
-  tools/font/pbf.py
-  tools/font/subset_tumbled.py
-  tools/font/add_block_elements.py
-  tools/font/add_korean_symbols.py
+  pebble/tools/font/pbf.py
+  pebble/tools/font/subset_tumbled.py
+  pebble/tools/font/add_block_elements.py
+  pebble/tools/font/add_korean_symbols.py
 )
 
 echo "==> ruff (strict AI rules)"
@@ -38,10 +38,10 @@ import json, shlex, subprocess, sys
 from pathlib import Path
 
 targets = {
-    "pebble/services/battery/battery_charge_limit.c",
-    "pebble/services/speaker/key_sounds.c",
-    "pebble/services/clock/hourly_chime.c",
-    "pebble/services/notifications/work_mode.c",
+    "pebble/apps/common/services/battery/battery_charge_limit.c",
+    "pebble/apps/common/services/speaker/key_sounds.c",
+    "pebble/apps/common/services/clock/hourly_chime.c",
+    "pebble/apps/common/services/notifications/work_mode.c",
 }
 entries = json.loads(Path("build/compile_commands.json").read_text())
 checked = 0
