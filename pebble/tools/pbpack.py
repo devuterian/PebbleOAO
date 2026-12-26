@@ -155,8 +155,10 @@ class ResourcePack:
 
             if calculated_crc != entry.crc:
                 raise RuntimeError(
-                    ("Entry {} does not match CRC of content ({:d}). "
-                    "Hint: try with{} the --app flag").format(entry, calculated_crc, "" if is_system else "out")
+                    (
+                        "Entry {} does not match CRC of content ({:d}). "
+                        "Hint: try with{} the --app flag"
+                    ).format(entry, calculated_crc, "" if is_system else "out")
                 )
 
             resource_pack.contents.append(content)

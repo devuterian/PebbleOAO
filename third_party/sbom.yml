@@ -252,10 +252,10 @@ components:
     path: resources/iconography
     type: data
     supplier: Rebble
-    commit: 99e2660ccd8c0c98e596612bb1c21700e28156b3
+    commit: 2b367591e56e51b488c584ae61e61f2b4ee75f8d
     license: Apache-2.0
-    purl: pkg:github/pebble-dev/iconography@99e2660ccd8c0c98e596612bb1c21700e28156b3
-    url: https://github.com/pebble-dev/iconography
+    purl: pkg:github/devuterian/iconography@2b367591e56e51b488c584ae61e61f2b4ee75f8d
+    url: https://github.com/devuterian/iconography
 
   - name: samsa
     path: samsa/samsa

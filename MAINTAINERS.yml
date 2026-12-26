@@ -724,6 +724,13 @@ Pebble:
     - docs/sdk/
     - pebble/
 
+PebbleOAO fork resources:
+  status: odd-fixes
+  files:
+    - README.en.md
+    - README.ja.md
+    - private/key-sounds/
+
 "Platforms: GigaDevice":
   status: maintained
   maintainers:
