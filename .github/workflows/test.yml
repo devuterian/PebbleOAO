@@ -4,6 +4,13 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # Keep PR status checks and manual runs, but avoid rebuilding unchanged tests.
+    paths-ignore:
+      - '.github/workflows/build-native.yml'
+      - 'docs/releases/*.md'
+      - 'README.md'
+      - 'README.en.md'
+      - 'README.ja.md'
   pull_request:
     branches: [main, '*-branch']
 
