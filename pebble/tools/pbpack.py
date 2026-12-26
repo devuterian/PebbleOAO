@@ -66,13 +66,12 @@ class ResourcePack:
 
     def serialize_table(self):
         # Serialize these entries into table_data
-        cur_file_id = 1
         table_data = b""
         for cur_file_id, table_entry in enumerate(self.table_entries, start=1):
             table_data += table_entry.serialize(cur_file_id)
 
         # Pad the rest of the table_data up to table_size
-        for i in range(cur_file_id, self.table_size):
+        for _ in range(len(self.table_entries), self.table_size):
             table_data += ResourcePackTableEntry(0, 0, 0, 0).serialize(0)
 
         return table_data
