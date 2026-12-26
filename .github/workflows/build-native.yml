@@ -111,9 +111,12 @@ jobs:
             build/smoke.bmp
 
   # Share one hosted macOS runner and SDK installation across platforms.
+  # Run on PRs and manual dispatch so main pushes do not fail on hosted macOS ARM64 queue timeouts.
   build-native-macos:
     needs: changes-native
-    if: needs.changes-native.outputs.should-build == 'true'
+    if: >-
+      needs.changes-native.outputs.should-build == 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request')
     runs-on: macos-15
     steps:
       - name: Checkout
@@ -256,6 +259,10 @@ jobs:
           needs.changes-native.result != 'success' ||
           (needs.changes-native.outputs.should-build == 'true' && (
             needs.build-native-linux.result != 'success' ||
-            needs.build-native-macos.result != 'success' ||
+            ((github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request') &&
+              needs.build-native-macos.result != 'success') ||
+            (github.event_name != 'workflow_dispatch' && github.event_name != 'pull_request' &&
+              needs.build-native-macos.result != 'success' &&
+              needs.build-native-macos.result != 'skipped') ||
             needs.build-wasm.result != 'success'))
         run: exit 1
