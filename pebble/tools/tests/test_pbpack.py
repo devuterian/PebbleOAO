@@ -1,24 +1,22 @@
 # SPDX-FileCopyrightText: 2024 Google LLC
 # SPDX-License-Identifier: Apache-2.0
 
-import os
+import io
 import sys
-import tempfile
 import unittest
+from pathlib import Path
 
-# Allow us to run even if not at the `tools` directory.
-root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
-sys.path.insert(0, root_dir)
+# Also support invoking this test directly, without pytest's conftest.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 
 from pbpack import ResourcePack
-
-SCRIPT_DIR = os.path.abspath(os.path.dirname(__file__))
 
 
 class TestResourcePack(unittest.TestCase):
     def test_deserialize_serialize_v2(self):
-        filename = os.path.join(SCRIPT_DIR, "app_resources_v2.pbpack")
-        self._test_deserialize_serialize_file(filename, is_system=False)
+        fixture = Path(__file__).with_name("app_resources_v2.pbpack")
+        self._round_trip(fixture.read_bytes(), is_system=False)
 
     def test_deserialize_serialize_duplicate_resources(self):
         is_system = False
@@ -103,53 +101,15 @@ class TestResourcePack(unittest.TestCase):
         self.assertEqual(len(after_pack.table_entries), 3)
 
     def _test_deserialize_serialize_pack(self, pack, is_system):
-        """
-        Serialize a given pack object to a file and then assert that if we deserialize and
-        serialize it again the contents remain equal. Returns a pack object after the first
-        deserialization round.
-        """
+        original = io.BytesIO()
+        pack.serialize(original)
+        return self._round_trip(original.getvalue(), is_system)
 
-        try:
-            with tempfile.NamedTemporaryFile(delete=False) as f:
-                filename = f.name
-                pack.serialize(f)
-
-            # Don't call this before the file is closed, you'll confuse
-            # _test_deserialize_serialize_file which will try to open it again and will expect
-            # the contents to be available and flushed.
-            return self._test_deserialize_serialize_file(f.name, is_system)
-        finally:
-            os.remove(filename)
-
-    def _test_deserialize_serialize_file(self, f_in_name, is_system):
-        """
-        Deserialize a given pack file and assert that if we serialize it again the contents
-        remain equal. Returns a pack object from deserializing the given file.
-        """
-
-        # Read in our test file and deserialize it
-        with open(f_in_name, "rb") as f_in:
-            resource_pack = ResourcePack.deserialize(f_in, is_system)
-
-        try:
-            # Write out a serialized version
-            with tempfile.NamedTemporaryFile(delete=False) as f_out:
-                f_out_name = f_out.name
-                resource_pack.serialize(f_out)
-
-            # Read the input and output files into buffers and make sure they're equal
-            def read_all(filename):
-                with open(filename, "rb") as f:
-                    f.seek(0)
-                    return f.read()
-
-            contents_pair = list(map(read_all, (f_out_name, f_in_name)))
-
-            self.assertEqual(*contents_pair)
-
-        finally:
-            os.remove(f_out_name)
-
+    def _round_trip(self, data, is_system):
+        resource_pack = ResourcePack.deserialize(io.BytesIO(data), is_system)
+        output = io.BytesIO()
+        resource_pack.serialize(output)
+        self.assertEqual(output.getvalue(), data)
         return resource_pack
 
 

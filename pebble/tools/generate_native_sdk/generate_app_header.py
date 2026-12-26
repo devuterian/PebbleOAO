@@ -4,6 +4,7 @@
 import io
 import os
 import re
+import unittest
 
 import exports
 from doc_comments import to_bang_comments
@@ -382,9 +383,6 @@ def make_app_header(
             )
 
 
-import unittest
-
-
 class TestStripInternalComments(unittest.TestCase):
     def test_non_internal(self):
         comment = "//! This is a comment\n//! It looks normal"
@@ -413,7 +411,7 @@ class TestStripInternalComments(unittest.TestCase):
 
     def test_trailing_newline_internal_block(self):
         comment = (
-            "//! This is a comment\n//! @internal This is internal//! More internal"
+            "//! This is a comment\n//! @internal This is internal\n//! More internal\n"
         )
         self.assertEqual(strip_internal_comments(comment), "//! This is a comment")
 
