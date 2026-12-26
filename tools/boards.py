@@ -73,10 +73,10 @@ def _validate_string_list(manifest, data, key):
 
 
 def load_revisions(board_dir, board):
-    manifest, data = _load_manifest(board_dir, board)
-    if manifest is None:
-        return []
+    return _load_revisions(*_load_manifest(board_dir, board))
 
+
+def _load_revisions(manifest, data):
     revisions = data.get("revisions")
     if revisions is None:
         return []
@@ -176,22 +176,22 @@ def available_boards(srcdir):
         board_dir = os.path.join(_boards_dir(srcdir), board)
         if not os.path.isdir(board_dir) or board.startswith("."):
             continue
-        if not _revision_manifest(board_dir, board) and not os.path.exists(
+        manifest, data = _load_manifest(board_dir, board)
+        if manifest is None and not os.path.exists(
             os.path.join(board_dir, "defconfig")
         ):
             continue
 
-        revisions = load_revisions(board_dir, board)
-        cores = load_cores(board_dir, board)
+        revisions = _load_revisions(manifest, data)
+        cores = _load_cores(manifest, data) or {
+            None: _validate_string_list(manifest, data, "variants")
+        }
         targets = [f"{board}@{revision}" for revision in revisions] or [board]
         for target in targets:
-            for core in cores or [None]:
+            for core, variants in cores.items():
                 base = f"{target}/{core}" if core else target
                 choices.append(base)
-                choices.extend(
-                    f"{base}/{variant}"
-                    for variant in load_variants(board_dir, board, core)
-                )
+                choices.extend(f"{base}/{variant}" for variant in variants)
 
     return choices
 
@@ -214,12 +214,11 @@ def parse_board(srcdir, target):
     board_dir = os.path.join(_boards_dir(srcdir), board)
     if not os.path.isdir(board_dir):
         raise ValueError(f"Unknown board '{target}'")
-    if not _revision_manifest(board_dir, board) and not os.path.exists(
-        os.path.join(board_dir, "defconfig")
-    ):
+    manifest, data = _load_manifest(board_dir, board)
+    if manifest is None and not os.path.exists(os.path.join(board_dir, "defconfig")):
         raise ValueError(f"Unknown board '{target}'")
 
-    revisions = load_revisions(board_dir, board)
+    revisions = _load_revisions(manifest, data)
     if revisions:
         if revision is None:
             raise ValueError(
@@ -235,7 +234,7 @@ def parse_board(srcdir, target):
         raise ValueError(f"Board '{board}' does not define revisions")
 
     core = None
-    cores = load_cores(board_dir, board)
+    cores = _load_cores(manifest, data)
     if cores:
         if not qualifiers:
             raise ValueError(
@@ -252,7 +251,9 @@ def parse_board(srcdir, target):
 
     variant = qualifiers[0] if qualifiers else None
     if variant is not None:
-        variants = load_variants(board_dir, board, core)
+        variants = (
+            cores[core] if core else _validate_string_list(manifest, data, "variants")
+        )
         if variant not in variants:
             where = f"core '{core}' of board '{board}'" if core else f"board '{board}'"
             raise ValueError(
@@ -266,5 +267,5 @@ def parse_board(srcdir, target):
         revision,
         core,
         variant,
-        load_runners(board_dir, board),
+        _validate_string_list(manifest, data, "runners"),
     )
