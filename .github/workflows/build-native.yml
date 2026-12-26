@@ -8,6 +8,12 @@ on:
   workflow_call:
   workflow_dispatch:
 
+# A newer revision of the same PR supersedes its queued and running builds.
+# Keep pushes, release calls and manual runs independent.
+concurrency:
+  group: build-native-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   changes-native:
     runs-on: ubuntu-24.04
