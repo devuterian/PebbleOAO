@@ -1,7 +1,11 @@
 # SPDX-FileCopyrightText: 2024 Google LLC
 # SPDX-License-Identifier: Apache-2.0
 
+import zlib
+from array import array
+
 CRC_POLY = 0x04C11DB7
+_REVERSE_BITS = bytes(int(f"{i:08b}"[::-1], 2) for i in range(256))
 
 
 def precompute_table(bits):
@@ -30,13 +34,32 @@ def process_word(data, crc=0xFFFFFFFF):
     return crc
 
 
-def process_buffer(buf, c=0xFFFFFFFF):
-    word_count = (len(buf) + 3) // 4
+def _reflect32(value):
+    return int.from_bytes(value.to_bytes(4, "little").translate(_REVERSE_BITS), "big")
 
-    crc = c
-    for i in range(word_count):
-        crc = process_word(buf[i * 4 : (i + 1) * 4], crc)
-    return crc
+
+def process_buffer(buf, c=0xFFFFFFFF):
+    # zlib reflects the bits and complements the running CRC. STM32 feeds
+    # each complete word most significant byte first; keep its odd tail padding.
+    start = 0
+    if (
+        len(buf) >= 64
+        and isinstance(buf, (bytes, bytearray))
+        and array("I").itemsize == 4
+    ):
+        end = len(buf) & ~3
+        crc = _reflect32(c) ^ 0xFFFFFFFF
+        while start < end:
+            stop = min(start + 65536, end)
+            words = array("I", buf[start:stop].translate(_REVERSE_BITS))
+            words.byteswap()
+            crc = zlib.crc32(words, crc)
+            start = stop
+        c = _reflect32(crc ^ 0xFFFFFFFF)
+
+    for i in range(start, len(buf), 4):
+        c = process_word(buf[i : i + 4], c)
+    return c
 
 
 def crc32(data):
