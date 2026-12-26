@@ -77,6 +77,13 @@ class TestResourcePack(unittest.TestCase):
         )
         self.assertEqual(len(after_pack.table_entries), 4)
 
+    def test_empty_pack_has_full_zero_filled_table(self):
+        for is_system in (False, True):
+            with self.subTest(is_system=is_system):
+                pack = ResourcePack(is_system)
+                table_size = pack.content_start - pack.MANIFEST_SIZE_BYTES
+                self.assertEqual(pack.serialize_table(), bytes(table_size))
+
     def test_add_empty_resources(self):
         is_system = False
 
