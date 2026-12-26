@@ -161,8 +161,8 @@ class PebbleBitmap:
                 if any(row):
                     break
                 left += 1
-            for row in list(zip(*alphas_transposed))[::-1]:
-                if any(row):
+            for column in reversed(alphas_transposed):
+                if any(column):
                     break
                 right -= 1
 
